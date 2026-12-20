@@ -17,6 +17,7 @@ const types = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.ttf': 'font/ttf',
+  '.wav': 'audio/wav',
   '.m4a': 'audio/mp4',
 };
 
@@ -46,19 +47,44 @@ const server = http.createServer(async (req, res) => {
       info = await stat(path);
     }
     if (!info.isFile()) throw new Error('Not a file');
-    res.writeHead(200, {
+    // Media elements use byte ranges when jumping to a chord.
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    const start = range ? Number(range[1]) : 0;
+    const end = range?.[2] ? Math.min(Number(range[2]), info.size - 1) : info.size - 1;
+    if (range && start > end) {
+      res.writeHead(416, { 'Content-Range': 'bytes */' + info.size });
+      res.end();
+      return;
+    }
+    res.writeHead(range ? 206 : 200, {
+      'Accept-Ranges': 'bytes',
+      ...(range ? { 'Content-Range': `bytes ${start}-${end}/${info.size}` } : {}),
       'Content-Type': types[extname(path)] || 'application/octet-stream',
-      'Content-Length': info.size,
+      'Content-Length': end - start + 1,
       'Cache-Control': 'no-store',
     });
     if (req.method === 'HEAD') {
       res.end();
       return;
     }
-    const stream = createReadStream(path);
+    const stream = createReadStream(path, range ? { start, end } : {});
     stream.on('error', () => res.destroy());
     stream.pipe(res);
   } catch {
+    // Keep recordings out of Git. Prefer local copies for precise seeking.
+    const demo = /^assets\/(track\.m4a|soup\.jpg|(?:selfless|unfold)\.(?:jpg|m4a))$/.exec(
+      path
+        .slice(root.length + 1)
+        .split(sep)
+        .join('/'),
+    );
+    if (demo) {
+      res.writeHead(302, {
+        Location: 'https://fretflow-studio.longalbum.chatgpt.site/assets/' + demo[1],
+      });
+      res.end();
+      return;
+    }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not found');
   }
@@ -71,6 +97,6 @@ server.on('error', (error) => {
   );
   process.exitCode = 1;
 });
-server.listen(port, '127.0.0.1', () =>
+server.listen(port, process.env.FRETFLOW_HOST || '127.0.0.1', () =>
   console.log(`FretFlow: http://localhost:${port}/\nPress Ctrl+C to stop.`),
 );

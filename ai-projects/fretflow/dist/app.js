@@ -51,6 +51,7 @@ const base = {
 };
 const demo = { type: 'demo', title: 'Soup', artist: 'Sheryl’s Lips' };
 const catalog = [
+  { type: 'demo', id: 'amc', title: 'Am → C', artist: 'Chord exercise' },
   demo,
   { type: 'demo', id: 'selfless', title: 'Selfless', artist: 'The Strokes' },
   { type: 'demo', id: 'unfold', title: 'Unfold', artist: 'Sheryl’s Lips' },
@@ -140,7 +141,7 @@ $('#close').onclick = () => dialog.close();
 $('#info').onclick = () =>
   show(
     'How FretFlow works',
-    '<p><b>1. Choose your track</b><br>Choose Soup, Selfless or Unfold. Enter another title, paste a link or add local audio to plan a future lesson.</p><p><b>2. Set up your guitar</b><br>Choose a level to set the starting speed. Adjust the view, tuning and hand to match how you play.</p><p><b>3. Start or save</b><br>Start the lesson and tap the section name on the artwork to jump ahead. The numbers are frets, with the thinnest string on top. Bookmark setups in this browser.</p><p>These are simplified rhythm arrangements. On guitar, brush the three thinnest strings from G to high e. On bass, play the single indicated note. A connected set of equal frets can be held with one finger.</p>',
+    '<p><b>1. Choose your track</b><br>Choose Am → C to practice a chord change, or select a song. Select Hands for a view down the neck, with the thinnest string on top. The side view illustrates how to curl a fingertip or flatten a barre. Tap a TAB column to pause there, then tap Hear to listen to that shape on its own. Enter another title, paste a link or add local audio to plan a future lesson.</p><p><b>2. Set up your guitar</b><br>Choose a level to set the starting speed. Adjust the view, tuning and hand to match how you play.</p><p><b>3. Start or save</b><br>Start the lesson and tap the section name on the artwork to jump ahead. The numbers are frets, with the thinnest string on top. Bookmark setups in this browser.</p><p>These are simplified rhythm arrangements. For the songs, brush the three thinnest strings from G to high e. For Am → C, strum from A to high e. On bass, play the single indicated note. A connected set of equal frets can be held with one finger.</p>',
     'Got it',
   );
 $('#account').onclick = () =>
@@ -246,66 +247,172 @@ c = canvas.getContext('2d');
 c.lineJoin = c.lineCap = 'round';
 init();
 const av = $('#avatar').getContext('2d');
-stage(0.3, 'Dm', 'Gm', 0.3, 0);
+stage(motionAt(0.3, pos(0.3), 'Off'));
 av.drawImage(canvas, 161, 10, 496, 496, 0, 0, 112, 112);
-function tab(t) {
-  let { j, u } = pos(t);
-  const b = setup.guitar === 'Bass',
-    ch = setup.view === 'Chords only',
-    tabOnly = setup.view === 'Tabs only';
-  let prev = c;
-  c = $('#tab').getContext('2d');
-  c.clearRect(0, 0, 1024, 280);
-  const x0 = 166,
-    dx = 161,
-    f = '#80efc8',
-    mu = '#a7a9b5';
-  let strs = (
-    b
-      ? [
-          ['G', 'D', 'A', 'E'],
-          ['G♭', 'D♭', 'A♭', 'E♭'],
-          ['F', 'C', 'G', 'D'],
-        ]
-      : [
-          ['e', 'B', 'G'],
-          ['e♭', 'B♭', 'G♭'],
-          ['d', 'A', 'F'],
-        ]
-  )[offset()];
-  const row = (i) => (tabOnly ? 41 : 95) + i * ((tabOnly ? 202 : 146) / (strs.length - 1));
-  if (!ch)
-    strs.forEach((s, i) => {
-      txt(s, 28, row(i) + 12, 34, mu, '3', 'center');
-      rect(70, row(i), 943, 2 + i * 0.45, '#48484e');
-    });
-  c.save();
-  c.beginPath();
-  c.rect(68, 0, 956, 280);
-  c.clip();
-  for (let m = -1; m <= 6; m++) {
-    let a = notes[j + m];
-    if (!a) continue;
-    let x = x0 + m * dx - (j + 1 === notes.length ? 0 : sm((u - 0.68) / 0.32) * dx);
-    let on = m === 0,
-      k = a.k;
-    if (on) {
-      rect(x - 58, 7, 116, 266, '#233c36', 17);
-      rect(x - 58, 7, 116, tabOnly ? 6 : ch ? 266 : 54, f, tabOnly ? 3 : 14);
-    }
-    if (!tabOnly)
-      txt(label(k), x, ch ? 158 : 46, ch ? 55 : 38, on ? '#15201c' : '#f3f0e9', 4, 'center', 105);
-    if (ch) continue;
-    for (let i = 0; i < strs.length; i++) {
-      if (b && bassShape(k)[0] !== 3 - i) continue;
-      let num = b ? bassShape(k)[1] : Number(shapes[k][0][2 - i]) + offset();
-      rect(x - 23, row(i) - 19, 46, 38, on ? '#233c36' : '#17181b');
-      txt(num, x, row(i) + 14, 40, on ? f : '#f4f3ef', 4, 'center');
-    }
+// Each column is a timed chart entry. Rows run from the highest string down.
+const strings = [
+  ['e', 'B', 'G', 'D', 'A', 'E'],
+  ['e♭', 'B♭', 'G♭', 'D♭', 'A♭', 'E♭'],
+  ['d', 'A', 'F', 'C', 'G', 'D'],
+];
+function fingering(k) {
+  if (setup.guitar === 'Bass') {
+    const [s, f] = bassShape(k);
+    return [{ row: 3 - s, fret: f, finger: f ? 1 : 0 }];
   }
-  c.restore();
-  c = prev;
+  const [frets, fingers] = shapes[k];
+  // Moving an open shape up the neck needs the index for a barre.
+  const barre = offset() && frets.includes('0') ? 1 : 0;
+  return [...frets].reverse().map((f, row) => ({
+    row,
+    fret: Number(f) + offset(),
+    finger: Number(fingers[frets.length - 1 - row]) + barre,
+  }));
 }
+function board(k, rows) {
+  const dots = fingering(k);
+  const first = max(1, max(...dots.map((p) => p.fret)) - 3);
+  const x = (i) => (setup.hand === 'Left-handed' ? 270 - i * 54 : 54 + i * 54);
+  const y = (i) => 28 + i * 21;
+  const bottom = y(rows.length - 1);
+  let svg =
+    '<svg role="img" aria-label="' +
+    label(k) +
+    ' fingering" viewBox="0 0 302 ' +
+    (bottom + 12) +
+    '">';
+  for (let i = 0; i < 5; i++) {
+    const edge = x(i) - 27;
+    svg += '<text x="' + x(i) + '" y="9">' + (first + i) + '</text>';
+    svg += '<path stroke="#574964" d="M' + edge + ' 23V' + (bottom + 5) + '"/>';
+  }
+  svg += '<path stroke="#574964" d="M297 23V' + (bottom + 5) + '"/>';
+  rows.forEach((s, i) => {
+    const point = dots.find((d) => d.row === i);
+    svg +=
+      '<text x="11" y="' +
+      y(i) +
+      '">' +
+      s +
+      '</text><path stroke="#87748e" d="M27 ' +
+      y(i) +
+      'H297"/>';
+    if (!point || !point.fret) {
+      svg += '<text x="27" y="' + y(i) + '">' + (point ? '○' : '×') + '</text>';
+    } else {
+      const cx = x(point.fret - first);
+      svg +=
+        '<circle data-finger="' +
+        point.finger +
+        '" cx="' +
+        cx +
+        '" cy="' +
+        y(i) +
+        '" r="10"/><text class="finger" x="' +
+        cx +
+        '" y="' +
+        y(i) +
+        '">' +
+        point.finger +
+        '</text>';
+    }
+  });
+  return svg + '</svg>';
+}
+let panelKey = '';
+function tab(state, t) {
+  const { j, k, part } = state;
+  const bass = setup.guitar === 'Bass',
+    drill = activeChart === charts.amc;
+  const section = setup.repeat === 'Current section';
+  const start = section ? notes.findIndex((a) => a.part === part) : 0;
+  const limit = section ? notes.findIndex((a) => a.part > part) : -1;
+  const end = limit < 0 ? notes.length : limit;
+  // Skip repeated strums when previewing the next chord change.
+  let next = j + 1;
+  while (next < end && notes[next].k === k) next++;
+  if (next === end && setup.repeat !== 'Off') {
+    next = start;
+    while (next < end && notes[next].k === k) next++;
+  }
+  const upcoming = next < end ? notes[next].k : null;
+  const cue = !bass && k === 'Am' && upcoming === 'C' && t >= notes[next].time - activeChart.beat;
+  const key = [
+    songKey(song),
+    j,
+    setup.guitar,
+    setup.view,
+    setup.hand,
+    setup.tuning,
+    setup.repeat,
+    cue,
+  ].join('|');
+  if (key === panelKey) return;
+  panelKey = key;
+  const rows = strings[offset()].slice(bass ? 2 : 0).map((s) => (bass ? s.toUpperCase() : s));
+  const namesOnly = setup.view === 'Chords only',
+    numsOnly = setup.view === 'Tabs only';
+  const strip = $('#strip');
+  const count = min(5, end - start);
+  const from = max(start, min(j - 1, end - count));
+  strip.style.gridTemplateColumns = '28px repeat(' + count + ', minmax(0,1fr))';
+  const column = (heading, values) =>
+    '<b>' + heading + '</b>' + values.map((v) => '<span>' + v + '</span>').join('');
+  let html = '<div>' + column('TAB', namesOnly ? [] : rows) + '</div>';
+  for (let i = from; i < from + count; i++) {
+    const chord = notes[i].k,
+      points = fingering(chord);
+    const values = namesOnly ? [] : rows.map((_, r) => points.find((p) => p.row === r)?.fret ?? '');
+    html +=
+      '<button type="button" data-index="' +
+      i +
+      '" aria-current="' +
+      (i === j) +
+      '" aria-label="Pause at ' +
+      label(chord) +
+      ', ' +
+      clock(notes[i].time) +
+      ', downstroke">' +
+      column((numsOnly ? '' : label(chord)) + ' <i aria-hidden="true">↓</i>', values) +
+      '</button>';
+  }
+  const focused = strip.contains(document.activeElement);
+  strip.innerHTML = html;
+  if (focused) strip.querySelector('[aria-current=true]').focus({ preventScroll: true });
+  $('#currentChord').textContent = label(k);
+  $('#hear span').textContent = 'Hear ' + label(k);
+  $('#nextChord').textContent = upcoming ? label(upcoming) : '—';
+  $('#board').innerHTML = board(k, rows);
+  $('#cue').hidden = !cue;
+  if (cue) {
+    const d = offset();
+    $('#cue').textContent =
+      (d ? 'Barre fret ' + d + '. Middle stays on ' : 'Index stays on ') +
+      rows[1] +
+      ' fret ' +
+      (1 + d) +
+      (d ? ', ring stays on ' : ', middle stays on ') +
+      rows[3] +
+      ' fret ' +
+      (2 + d) +
+      (d ? '. Pinky moves from ' : '. Ring moves from ') +
+      rows[2] +
+      ' fret ' +
+      (2 + d) +
+      ' to ' +
+      rows[4] +
+      ' fret ' +
+      (3 + d) +
+      '.';
+  }
+  $('#hint').hidden = !drill || cue;
+}
+$('#strip').onclick = (e) => {
+  const target = e.target.closest('[data-index]');
+  if (!target) return;
+  stop();
+  seek(notes[Number(target.dataset.index)].time);
+};
 let bars = soupWave,
   frame,
   remaining = 0,
@@ -315,15 +422,47 @@ let bars = soupWave,
   lastT = -1,
   delayToken = 0,
   playingSection = 0;
+const initialCamera =
+  new URLSearchParams(location.search).get('view') || readLocal('camera', 'guitarist');
+let showHands = initialCamera === 'hands';
+function cameraState() {
+  const close = isDemo() && showHands;
+  $('#camera').hidden = !isDemo();
+  $('.screen').classList.toggle('hands', close);
+  canvas.setAttribute(
+    'aria-label',
+    close
+      ? 'Player view of the fretting and picking hands'
+      : 'Animated guitarist on a rooftop at sunset',
+  );
+  for (const button of $('#camera').children)
+    button.setAttribute('aria-pressed', String((button.dataset.camera === 'hands') === close));
+}
+$('#camera').onclick = (e) => {
+  const choice = e.target.closest('[data-camera]')?.dataset.camera;
+  if (!choice) return;
+  showHands = choice === 'hands';
+  writeLocal('camera', choice);
+  cameraState();
+  paint();
+  try {
+    const url = new URL(location.href);
+    url.searchParams.set('view', choice);
+    history.replaceState(null, '', url);
+  } catch {}
+};
 function paint(now = sound.currentTime || 0) {
   const t = isDemo() ? min(duration, now) : 0,
-    { k, n, u, pulse, part } = pos(t);
+    state = pos(t),
+    { part } = state;
   if (isDemo() && $('#chapter').selectedIndex !== part) {
     $('#chapter').selectedIndex = part;
     $('#previewType').textContent = chapters[part][1];
   }
-  stage(t, k, n, u, pulse);
-  if (isDemo()) tab(t);
+  const motion = motionAt(t, state, isDemo() ? setup.repeat : 'Off');
+  if (showHands && isDemo()) handsView(motion);
+  else stage(motion);
+  if (isDemo()) tab(state, t);
   const w = $('#wave').getContext('2d');
   w.clearRect(0, 0, 700, 80);
   const total = Number.isFinite(sound.duration) ? sound.duration : isDemo() ? duration : 0;
@@ -357,13 +496,70 @@ function tick() {
     x >= (chapters[playingSection + 1]?.[0] ?? duration) - 0.012
   )
     sound.currentTime = chapters[playingSection][0] + 0.001;
-  if (abs(x - lastT) > 0.013) {
-    paint();
-    lastT = x;
+  const time = sound.currentTime;
+  if (time !== lastT) {
+    paint(time);
+    lastT = time;
   }
   frame = requestAnimationFrame(tick);
 }
+// Each bank holds two-second plucks spaced three semitones apart.
+const plucks = new Map();
+let previewGain,
+  previewId = 0;
+function silenceChord() {
+  previewId++;
+  if (previewGain) {
+    previewGain.gain.setTargetAtTime(0, ctx.currentTime, 0.012);
+    previewGain = null;
+  }
+}
+function chordPitches(k) {
+  const tuning = setup.guitar === 'Bass' ? [43, 38, 33, 28] : [64, 59, 55, 50, 45, 40];
+  return fingering(k)
+    .reverse()
+    .map(({ row, fret }) => tuning[row] - offset() + fret);
+}
+$('#hear').onclick = async () => {
+  stop();
+  const id = previewId;
+  const chord = pos(sound.currentTime).k;
+  const pitches = chordPitches(chord);
+  const instrument = setup.guitar.toLowerCase();
+  try {
+    ctx ??= new AudioContext();
+    await ctx.resume();
+    if (!plucks.has(instrument)) {
+      const bank = fetch('assets/' + instrument + '.wav')
+        .then((response) => response.arrayBuffer())
+        .then((data) => ctx.decodeAudioData(data))
+        .catch((error) => {
+          plucks.delete(instrument);
+          throw error;
+        });
+      plucks.set(instrument, bank);
+    }
+    const buffer = await plucks.get(instrument);
+    if (previewId !== id) return;
+    const gain = (previewGain = ctx.createGain());
+    gain.gain.value = 0.7 / Math.sqrt(pitches.length);
+    gain.connect(ctx.destination);
+    const start = ctx.currentTime + 0.01;
+    const root = instrument === 'bass' ? 28 : 45;
+    pitches.forEach((pitch, i) => {
+      const index = Math.round((pitch - root) / 3);
+      const note = ctx.createBufferSource();
+      note.buffer = buffer;
+      note.playbackRate.value = 2 ** ((pitch - root - 3 * index) / 12);
+      note.connect(gain);
+      note.start(start + i * 0.062, index * 2, 1.99);
+    });
+  } catch {
+    if (previewId === id) say('Could not play the chord. Try again.');
+  }
+};
 function stop() {
+  silenceChord();
   clearTimeout(countTimer);
   delayToken++;
   remaining = 0;
@@ -372,6 +568,7 @@ function stop() {
   controls();
 }
 function run() {
+  silenceChord();
   playingSection = pos(sound.currentTime).part;
   const token = ++delayToken;
   sound.play().catch(() => {
@@ -386,6 +583,7 @@ function toggle() {
   else if (hasTrack()) run();
 }
 function seek(t) {
+  silenceChord();
   if (remaining) stop();
   sound.currentTime = max(0, min(t, sound.duration || duration));
   playingSection = pos(sound.currentTime).part;
@@ -488,6 +686,7 @@ function startLesson() {
   counter();
 }
 function update() {
+  silenceChord();
   if (remaining) stop();
   for (let el of document.querySelectorAll('[data-option]'))
     el.setAttribute('aria-pressed', String(setup[el.dataset.key] === el.dataset.option));
@@ -545,6 +744,7 @@ function useSong(a, file = null) {
   currentFile = file;
   editing(false);
   const key = songKey(a);
+  panelKey = '';
   useChart(key);
   changeSky(key);
   for (let el of $('#playlist').children)
@@ -579,11 +779,13 @@ function useSong(a, file = null) {
     : file
       ? 'Audio preview'
       : 'Setup preview';
+  cameraState();
   $('#tab').hidden = !isDemo();
   $('#empty').hidden = isDemo();
   $('#empty').textContent = file
     ? 'Use the waveform to practice with your track.'
     : 'This setup has no audio. Add an audio file to preview the track.';
+  $('#hear').hidden = !isDemo();
   $('#play').hidden = !hasTrack();
   $('.transport').hidden = !hasTrack();
   $('#expand').hidden = !hasTrack();
@@ -825,7 +1027,7 @@ document.addEventListener('keydown', (e) => {
     if (full) fullscreen(false);
     else editing(false);
   }
-  if (full && isDemo() && !e.target.matches('input')) {
+  if (full && isDemo() && !e.target.matches('input, #strip button, #camera button')) {
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
       step(e.key === 'ArrowRight' ? 1 : -1);

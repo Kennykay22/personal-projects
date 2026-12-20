@@ -10,7 +10,8 @@ for (const filename of ['wave.js', 'drawing.js', 'music.js']) {
   runInContext(script, context, { filename });
 }
 const { charts, useChart, pos, shapes, bassMap } = runInContext(
-  '({ charts, useChart, pos, shapes, bassMap })', context
+  '({ charts, useChart, pos, shapes, bassMap })',
+  context,
 );
 
 for (const [song, sectionCount, cueCount] of [
@@ -43,3 +44,61 @@ for (const [song, sectionCount, cueCount] of [
     assert.equal(pos(duration).j, notes.length - 1);
   });
 }
+
+test('Am to C holds each shape for four beats and moves only the ring finger', () => {
+  useChart('amc');
+  const { beat, duration } = charts.amc;
+  assert.equal(duration, 8 * beat);
+  assert.equal(pos(3 * beat).k, 'Am');
+  assert.equal(pos(3 * beat).n, 'C');
+  assert.equal(pos(4 * beat).k, 'C');
+  for (const [k, ring] of [
+    ['Am', 'G2'],
+    ['C', 'A3'],
+  ]) {
+    const [frets, ids] = shapes[k];
+    const fingers = [1, 2, 3].map((id) => {
+      const i = ids.indexOf(String(id));
+      return 'ADGBe'[i] + frets[i];
+    });
+    assert.deepEqual(fingers, ['B1', 'D2', ring]);
+  }
+});
+
+const motionAt = runInContext('motionAt', context);
+
+test('the wrist leads the pick and the fretting hand lands on the chord', () => {
+  useChart('amc');
+  const pose = (t) => motionAt(t, pos(t), 'Full song');
+  assert.equal(pose(1.5).prepare, 0);
+  assert.ok(pose(1.9).prepare > 0 && pose(1.9).prepare < 1);
+  assert.ok(pose(1.9).wrist > 0);
+  assert.equal(pose(1.9).swing, 0);
+  assert.equal(pose(1.99).target, 'C');
+  assert.equal(pose(2).k, 'C');
+  assert.ok(pose(2).wrist > pose(2).swing);
+  assert.ok(pose(2.1).swing > pose(2).swing);
+  assert.ok(pose(2.05).impact > 0);
+  assert.equal(pose(3.9).target, 'Am');
+  assert.equal(motionAt(3.9, pos(3.9), 'Off').target, 'C');
+});
+
+test('loop endpoints match for all songs and sections, including silent lead-ins', () => {
+  for (const [id, chart] of Object.entries(charts)) {
+    useChart(id);
+    function check(start, end, repeat) {
+      const first = motionAt(start, pos(start), repeat);
+      // Sample the outgoing chord at the exact boundary, before the audio wraps.
+      const last = motionAt(end, pos(end - 0.00001), repeat);
+      assert.equal(last.target, first.k);
+      assert.equal(last.prepare, 1);
+      for (const key of ['wrist', 'swing', 'phase', 'pulse', 'impact']) {
+        assert.ok(Math.abs(last[key] - first[key]) < 1e-8, id + ' ' + start + ' ' + key);
+      }
+    }
+    check(0, chart.duration, 'Full song');
+    chart.chapters.forEach(([start], i) => {
+      check(start, chart.chapters[i + 1]?.[0] ?? chart.duration, 'Current section');
+    });
+  }
+});

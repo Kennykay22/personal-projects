@@ -96,6 +96,10 @@
               ><i data-icon="wave"></i><span id="previewType">Intro</span><i data-icon="down"></i
               ><select id="chapter" aria-label="Jump to song section"></select
             ></label>
+            <div id="camera" role="group" aria-label="Lesson view">
+              <button type="button" data-camera="guitarist" aria-pressed="true">Guitarist</button>
+              <button type="button" data-camera="hands" aria-pressed="false">Hands</button>
+            </div>
             <button id="expand" class="glass" aria-label="Expand preview">
               <i data-icon="expand"></i>
             </button>
@@ -104,10 +108,32 @@
                 <h3 id="now"></h3>
                 <span id="by"></span>
               </div>
-              <button id="play" aria-label="Play preview"></button>
             </div>
           </div>
-          <div class="transport">
+          <div class="tab">
+            <section id="tab" aria-label="Guitar trainer">
+              <div id="strip" aria-label="Select a strum to pause"></div>
+              <div id="guide">
+                <div class="changes">
+                  NOW<strong id="currentChord"></strong>NEXT<strong id="nextChord"></strong>
+                </div>
+                <div id="board"></div>
+              </div>
+              <div class="legend">
+                <span data-finger="1">1 Index</span>
+                <span data-finger="2">2 Middle</span>
+                <span data-finger="3">3 Ring</span>
+                <span data-finger="4">4 Pinky</span>
+                <span>○ Open</span><span>× Mute</span>
+              </div>
+              <div id="hint" hidden>Tap a chord to pause and check your fingers.</div>
+              <div id="cue" hidden></div>
+            </section>
+            <div id="empty" hidden></div>
+          </div>
+          <div class="transport" role="group" aria-label="Playback">
+            <button id="play" aria-label="Play preview"></button>
+            <button id="hear" type="button"><i data-icon="wave"></i><span>Hear chord</span></button>
             <span id="elapsed">0:00</span>
             <div class="wave">
               <canvas id="wave" width="700" height="80"></canvas
@@ -123,17 +149,7 @@
             </div>
             <span id="total">3:32</span>
           </div>
-          <div class="tab">
-            <canvas
-              id="tab"
-              width="1024"
-              height="280"
-              role="img"
-              aria-label="Live guitar tablature"
-            ></canvas>
-            <div id="empty" hidden></div>
-          </div>
-          <div id="more" hidden>
+          <div id="more" role="group" aria-label="Practice controls" hidden>
             <button id="back" aria-label="Previous strum"><i data-icon="back"></i></button
             ><button id="slow"></button><button id="loopButton"></button
             ><button id="forward" aria-label="Next strum"><i data-icon="forward"></i></button>
@@ -169,6 +185,7 @@
     <script src="wave.js"></script>
     <script src="drawing.js"></script>
     <script src="music.js"></script>
+    <script src="hands.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

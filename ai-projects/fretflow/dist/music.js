@@ -1,5 +1,5 @@
-// Demo media is hosted separately. Set this to 'assets/' to serve local copies.
-const mediaBase = 'https://fretflow-studio.longalbum.chatgpt.site/assets/';
+// The development server falls back to hosted song media when local copies are absent.
+const mediaBase = 'assets/';
 const timing = [
   0.93, 1.79, 2.67, 3.56, 4.42, 5.31, 6.18, 7.06, 7.95, 8.86, 9.74, 10.63, 11.51, 12.4, 13.27,
   14.14, 15.03, 15.96, 16.85, 17.76, 18.64, 19.53, 20.43, 21.31, 22.21, 23.1, 23.97, 24.87, 25.74,
@@ -204,7 +204,20 @@ function buildUnfold() {
   track.add(365.98, 'Fsm');
   return track;
 }
-const charts = { soup: soupChart, selfless: buildSelfless(), unfold: buildUnfold() };
+// Four beats per chord, with one downstroke at each chord onset.
+// Shapes use the existing low-to-high convention and omit muted low E.
+Object.assign(shapes, { Am: ['02210', '02310'], C: ['32010', '32010'] });
+const exercise = chart(
+  4,
+  Array.from({ length: 104 }, (_, i) => 4 + 30 * exp(-(i % 52) / 10)),
+  'assets/amc.wav',
+  'assets/mark.svg',
+  0.5,
+);
+exercise.section('Am → C', 0);
+exercise.add(0, 'Am');
+exercise.add(2, 'C');
+const charts = { amc: exercise, soup: soupChart, selfless: buildSelfless(), unfold: buildUnfold() };
 let activeChart = soupChart;
 function useChart(key) {
   activeChart = charts[key] || soupChart;
@@ -225,6 +238,8 @@ function pos(t) {
 
 // Bass string index and fret in standard tuning.
 const bassMap = {
+  Am: [1, 0],
+  C: [1, 3],
   Gm: [0, 3],
   D7: [1, 5],
   Eb: [1, 6],

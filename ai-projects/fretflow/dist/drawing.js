@@ -187,9 +187,26 @@ function skyline(key) {
     rect(0, y, W, 3, '#ea745f');
   }
   for (let x = 14; x < W; x += 128) rect(x, 831, 8, 211, ink);
+
+  // Static stage wash. Let the rooftop recede behind the instrument.
+  rect(0, 0, W, 1050, grad(0, 970, '#100b24a1', '#29132d80', '#100f27ea', '#0d0a1afa'));
+  const beam = c.createLinearGradient(0, 0, 0, 825);
+  beam.addColorStop(0, '#ffdda699');
+  beam.addColorStop(0.55, '#ffac5938');
+  beam.addColorStop(1, '#ffad5900');
+  at();
+  c.filter = 'blur(46px)';
+  path('M365 -90 L543 -90 L965 850 L-50 850 Z', beam);
+  end();
+  glow(438, 225, 490, '#ffb35755');
+  for (const x of [68, 1012]) {
+    glow(x, 459, 117, '#ff8b4844');
+    dot(x, 459, 9, '#ffd79c');
+  }
+  rect(0, 0, W, 1050, grad(0, 1020, '#100b2420', '#100b2400', '#100b2440'));
 }
 function face(t, pulse) {
-  at(406, 399, -0.03 + 0.032 * sin(3 * t) + 0.047 * pulse);
+  at(406, 399, -0.03 + 0.022 * sin(2 * t) + 0.031 * pulse);
   c.translate(-406, -399);
   // hair silhouette, profile and neck shadows
   path(
@@ -215,7 +232,7 @@ function face(t, pulse) {
   // eyes
   at(488, 295, 0.29);
   path('M-29 -17Q-5 -15 12 -9L21 -11L12 -5Q-4 -9 -29 -17', ink);
-  let blink = sm((abs(((t + 1.9) % 4.8) - 2.37) - 0.025) / 0.1);
+  let blink = sm((abs(t - 1.1) - 0.04) / 0.16);
   at(0, 6);
   c.scale(1, 0.04 + 0.96 * blink);
   path('M-22 -4Q-4 -9 16 0Q5 10 -12 7Z', cream);
@@ -239,7 +256,7 @@ function face(t, pulse) {
     '#ec675a',
   );
   for (let i = 0; i < 4; i++) {
-    at(548 + i * 4, 190 + i * 10, 0.1 * sin(t * 4 + i));
+    at(548 + i * 4, 190 + i * 10, 0.055 * sin(t * 3 + i));
     line('M-32 -17Q52 4 18 95', ink, 3.8 - i * 0.66);
     end();
   }
@@ -267,7 +284,7 @@ function face(t, pulse) {
   star(393, 357, 9, cream);
   end();
 }
-function torso(t, pulse) {
+function torso(t, pulse, shoulder) {
   // far sleeve
   path(
     'M446 421Q554 392 600 469L683 650L639 725L487 691Z',
@@ -310,6 +327,9 @@ function torso(t, pulse) {
     end();
   }
   line('M337 320C321 428 237 468 296 582S429 622 357 813', ink, 5);
+  // Pivot around the shoulder seam. The elbow uses this same rotation.
+  at(221, 415, shoulder);
+  c.translate(-221, -415);
   // near sleeve
   path(
     'M249 399Q172 384 126 470Q110 490 109 534L75 617Q128 661 240 673L262 618L244 610L266 578Q244 464 259 442',
@@ -327,6 +347,7 @@ function torso(t, pulse) {
   star(0, 0, 31, ink);
   star(0, 0, 14, '#ff7950');
   star(20, -19, 8, ink);
+  end();
   end();
   face(t, pulse);
 }
@@ -442,30 +463,139 @@ function instrument() {
     line('M-15 ' + y + 'H635L' + (660 + i * (bass ? 34 : 22)) + ' -12', cream, 1.55 - i * 0.15);
   }
 }
-function picker(strike, phase) {
-  let y = setup.guitar === 'Bass' ? toneY + strike * 20 : 10 + strike * 47,
-    x = 90 + 6 * strike;
-  // forearm, sleeve overlap, bracelet
+// All times are media seconds. Sample the envelopes directly, so seeking,
+// pausing or changing rate never leaves a second animation clock running.
+const forearmLead = 0.16,
+  forearmFinish = 0.12;
+const flexLead = 0.1,
+  flexFinish = 0.18;
+
+// One arc spans both sides of the beat. Its slope is nonzero at contact,
+// even when the incoming part of the arc belongs to the previous loop.
+function downstroke(time, lead, finish) {
+  return 0.5 - 0.5 * cos((PI * (time + lead)) / (lead + finish));
+}
+function strokeTravel(age, until, lead, finish) {
+  if (age >= -lead && age <= finish) return downstroke(age, lead, finish);
+  if (until <= lead + 1e-9) return downstroke(-until, lead, finish);
+
+  // Release most of the weight early, then raise the arm into the next stroke.
+  // On short subdivisions both movements share the available time. Long
+  // silent tails settle at a relaxed position until the next pickup.
+  if (age < 0) return 0.32 * sm((-age - lead) / 0.6);
+  const gap = age + until - finish - lead;
+  const recovery = 1 - sm((age - finish) / min(0.65, gap));
+  const anticipation = sm((until - lead) / (gap > 2 ? 0.6 : gap));
+  return 0.68 * recovery + 0.32 * anticipation;
+}
+function motionAt(t, { j, k, part }, repeat) {
+  const section = repeat === 'Current section';
+  const start = section ? chapters[part][0] : 0;
+  const endTime = section ? (chapters[part + 1]?.[0] ?? duration) : duration;
+  const length = endTime - start;
+  const following = notes[j + 1];
+  let target = following?.k ?? k;
+  let landing = following?.time ?? Infinity;
+  let attack = landing;
+  if (landing >= endTime) {
+    if (repeat === 'Off') {
+      target = k;
+      landing = attack = Infinity;
+    } else {
+      const first = notes[pos(start).j];
+      target = first.k;
+      landing = endTime;
+      // A song with a silent lead-in needs the opening grip before its first strum.
+      attack = endTime + (first.time - start);
+    }
+  }
+  const age = t - notes[j].time;
+  const until = attack - t;
+  // During a looped pickup the previous stroke belongs to the end of the
+  // same section. Continue its recovery through the silent lead-in.
+  let strokeAge = age,
+    timeToStroke = until;
+  if (age < 0 && repeat !== 'Off') {
+    const previous = notes.findLast((note) => note.time < endTime);
+    strokeAge = t + length - previous.time;
+    timeToStroke = -age;
+  }
+  const arm = strokeTravel(strokeAge, timeToStroke, forearmLead, forearmFinish);
+  const flex = strokeTravel(strokeAge, timeToStroke, flexLead, flexFinish);
+  const shoulder = strokeTravel(strokeAge, timeToStroke, 0.19, 0.105);
+  const cycles = max(1, Math.round(length / 4));
+  return {
+    k,
+    target,
+    prepare: sm(1 - (landing - t) / 0.22),
+    shoulder: 0.034 * (0.4 - shoulder),
+    wrist: arm,
+    swing: flex,
+    impact: sm(age / 0.032) * sm((0.18 - age) / 0.148),
+    pulse: sm(age / 0.105) * sm((0.38 - age) / 0.275),
+    // A whole number of breathing cycles makes the first and last poses agree.
+    phase: 2 * PI * ((((t - start) * cycles) / length) % 1),
+  };
+}
+// The instrument and torso share the same transform. Express the sleeve
+// pivot in neck coordinates so the elbow stays attached as the shoulder turns.
+const guitarAngle = -0.34;
+const shoulderX = (221 - 259) * cos(guitarAngle) + (415 - 780) * sin(guitarAngle);
+const shoulderY = (415 - 780) * cos(guitarAngle) - (221 - 259) * sin(guitarAngle);
+const armContact = downstroke(0, forearmLead, forearmFinish);
+const flexContact = downstroke(0, flexLead, flexFinish);
+
+function pickPose({ shoulder, wrist, swing }, firstString) {
+  const reach = setup.guitar === 'Bass' ? 0.58 : 1;
+  const length = 158;
+  const elbowX = -124 - shoulderX,
+    elbowY = -100 - shoulderY;
+  const ex = shoulderX + elbowX * cos(shoulder) - elbowY * sin(shoulder);
+  const ey = shoulderY + elbowX * sin(shoulder) + elbowY * cos(shoulder);
+
+  // From the bracelet to the pick tip is (77 + 5, 32 + 4). Solve the
+  // elbow angle that puts the tip on the first played string at time zero.
+  const tip = (angle) => 82 * sin(angle) + 36 * cos(angle);
+  const contact = -0.15;
+  const stroke = reach * 0.255 * (wrist - armContact);
+  const forearm = Math.asin((firstString - tip(contact) - ey) / length) + stroke;
+  const wx = ex + length * cos(forearm);
+  const wy = ey + length * sin(forearm);
+  const angle = contact + 0.58 * stroke + reach * 0.29 * (swing - flexContact);
+  return { ex, ey, wx, wy, angle, tipY: wy + tip(angle) };
+}
+function picker(motion, firstString) {
+  const { k, impact, shoulder } = motion;
+  const bass = setup.guitar === 'Bass';
+  const { wx, wy, angle, tipY } = pickPose(motion, firstString);
+
+  // Draw sleeve to bracelet as one outline in the shoulder's local frame.
+  at(shoulderX, shoulderY, shoulder);
+  c.translate(-shoulderX, -shoulderY);
+  const x = shoulderX + (wx - shoulderX) * cos(shoulder) + (wy - shoulderY) * sin(shoulder);
+  const y = shoulderY + (wy - shoulderY) * cos(shoulder) - (wx - shoulderX) * sin(shoulder);
+  const bend = angle - shoulder;
+  const topX = x + 7 * cos(bend) + 28 * sin(bend);
+  const topY = y + 7 * sin(bend) - 28 * cos(bend);
+  const lowX = x + 4 * cos(bend) - 23 * sin(bend);
+  const lowY = y + 4 * sin(bend) + 23 * cos(bend);
+  const outline = `M-99 -212 Q-165 -160 -160 -97 Q-156 -55 -116 -50
+    Q-72 -42 ${lowX} ${lowY} L${topX} ${topY}
+    Q-34 -92 -60 -118 L-28 -141Z`;
+  path(outline, skin);
   path(
-    'M-99 -212 Q-165 -160 -160 -97 Q-147 -33 ' +
-      (x - 66) +
-      ' ' +
-      (y + 5) +
-      ' l15 -58 Q-65 -94 -28 -141Z',
-    skin,
-    ink,
-    7,
-  );
-  path(
-    'M-141 -152Q-166 -90 -98 -68L' + (x - 65) + ' ' + (y - 8) + 'l-4 14Q-169 -21 -156 -111Z',
+    `M-160 -97 Q-156 -55 -116 -50 Q-72 -42 ${lowX} ${lowY}
+    l-2 -15 Q-131 -54 -160 -97Z`,
     burn,
   );
   path('M-113 -168L-86 -202L-32 -148L-62 -122Z', burn);
-  at(x, y, -0.09 + strike * 0.24);
+  line(outline, ink, 7);
+  end();
+  at(wx, wy, angle);
+  c.translate(77, 32);
   path('M-110 -17L-81 -67L-64 -58L-90 -10Z', ink, ink);
   line('M-92 -18L-72 -59', sea, 4);
-  // pick and curled fingers
-  path('M-9 -24Q22 -29 18 -13L2 4Q-4 6 -9 -24', sun, ink, 3);
+  // Curled fingers and the exposed edge of the pick.
   path(
     'M-65 -49L-22 -62Q-7 -67 3 -55L22 -37L16 -19L4 -16L-5 4Q-11 13 -27 13L-66 3L-93 -14L-81 -57Z',
     burn,
@@ -478,14 +608,20 @@ function picker(strike, phase) {
     ink,
     4,
   );
+  path('M1 -17Q21 -23 18 -12L5 4Q0 5 -4 -12Z', sun, ink, 3);
   path('M-73 -51L-28 -65L-2 -60L-27 -57L-60 -43Z M-22 -24Q-6 -29 0 -16L-15 -15Z', cream);
   line('M-49 -43L-28 -53 M-29 -14Q1 2 -12 4L-39 -2 M-40 1Q-32 14 -14 11', ruby, 3);
   end();
-  if (phase < 0.26) {
-    c.globalAlpha = 1 - phase / 0.26;
-    for (let i = 0; i < (setup.guitar === 'Bass' ? 1 : 3); i++)
-      line('M110 ' + (setup.guitar === 'Bass' ? toneY : sy(i)) + 'H' + fx(4), sea, 1.5);
-    star(111, 20, 18 * (1 - phase / 0.26), cream);
+  if (impact > 0) {
+    c.globalAlpha = impact;
+    const count = bass ? 1 : shapes[k][0].length;
+    for (let i = 0; i < count; i++) {
+      const y = firstString + 6 * i;
+      c.globalAlpha = impact * sm((tipY - y) / 5);
+      line('M110 ' + y + 'H' + fx(4), sea, 1.5);
+    }
+    c.globalAlpha = impact;
+    star(111, tipY, 10 * impact, cream);
     c.globalAlpha = 1;
   }
 }
@@ -523,28 +659,33 @@ function handpos(k) {
     };
   }
 
-  let [f, ids] = shapes[k];
-  let center = 0;
-  for (let i = 0; i < 3; i++) center += fx(+f[i] + offset() - 0.34) / 3;
-  let pts = [
+  // Use the very same string rows and finger numbers as the fretboard.
+  const pressed = fingering(k).filter((p) => p.fret > 0);
+  const center = pressed.reduce((sum, p) => sum + fx(p.fret - 0.34), 0) / pressed.length;
+  const pts = [
     [center + 25, 41],
     [center, 44],
     [center - 24, 51],
     [center - 41, 57],
   ];
-  for (let i = 2; i >= 0; i--) {
-    let unison = [...f].filter((x) => x == f[i]).length > 1 && ids[0] != ids[1] && ids[1] != ids[2];
-    pts[ids[i] - 1] = [fx(+f[i] + offset() - 0.34) + (unison ? (i ? -8 : 8) : 0), sy(i) - 1];
+  for (const { row, fret, finger } of pressed) {
+    // Stagger the pads within a fret by finger, independent of the other notes.
+    // A held string must stay pinned when its neighbour lifts (Am to C).
+    const spread = [0, 8, 5, -8, -9][finger];
+    pts[finger - 1] = [fx(fret - 0.34) + spread, sy(2 - row) - 1];
   }
   return { center, pts };
 }
-function play(t, q, next, u, pulse) {
-  let A = handpos(q),
-    B = handpos(next),
-    a = sm((u - 0.8) / 0.18),
-    h = mix(A.center, B.center, a);
-  toneY = bassShape(q)[0] * 10 - 15;
-  at(259, 780 + sin(t * 3) * 3 + pulse * 3, -0.34 + 0.012 * sin(t * 2.7));
+function play(motion) {
+  const { k, target, prepare: a } = motion;
+  const A = handpos(k),
+    B = handpos(target);
+  const h = mix(A.center, B.center, a);
+  const firstString =
+    setup.guitar === 'Bass'
+      ? mix(bassShape(k)[0], bassShape(target)[0], a) * 10 - 15
+      : mix(sy(3 - shapes[k][0].length), sy(3 - shapes[target][0].length), a) - 1;
+  at(259, 780, guitarAngle);
   // fretting forearm behind neck, palm and thumb
   path(
     'M264 -6Q272 155 319 157Q367 174 ' +
@@ -570,8 +711,9 @@ function play(t, q, next, u, pulse) {
   for (let i = 3; i >= 0; i--) {
     let [x, y] = A.pts[i],
       b = B.pts[i];
+    const lift = min(12, Math.hypot(x - b[0], y - b[1]) * 0.42);
     x = mix(x, b[0], a);
-    y = mix(y, b[1], a) + (next == q ? 0 : 8 * sin(a * PI));
+    y = mix(y, b[1], a) + lift * sin(a * PI) * (1.3 - 0.6 * a);
     let root = h + 25 - i * 17,
       mid = (root + x) / 2 + (i < 2 ? 3 : -3),
       my = y * 0.48 + 32;
@@ -595,64 +737,37 @@ function play(t, q, next, u, pulse) {
     line(d, ink, i == 3 ? 18 : 22);
     line(d, i == 3 ? burn : skin, i == 3 ? 12 : 16);
     line('M' + (x + 2) + ' ' + (y + 1) + 'L' + (mid + 4) + ' ' + (my - 4), '#ffdf9a', 4);
-    if (y < 24) {
+    if (y < 32) {
+      c.globalAlpha = sm((32 - y) / 11);
       dot(x, y + 3, 4, '#ffded1', 6);
       line('M' + (x - 4) + ' ' + (y + 15) + 'l8 -1', burn, 2);
+      c.globalAlpha = 1;
     }
   }
-  let stroke = sm((u + 0.09) / 0.18) - sm((u - 0.3) / 0.45) + sm((u - 0.91) / 0.18);
-  picker(stroke - 0.5, u);
+  picker(motion, firstString);
   end();
 }
-function stage(t, k, n, u, pulse) {
+function stage(motion) {
+  const { phase, pulse } = motion;
   at();
   c.beginPath();
   c.rect(0, 0, W, 1030);
   c.clip();
-  at();
-  let zoom =
-    0.05 * (1 - cos(0.57 * t)) +
-    0.34 * (sm((t - 56) / 2) - sm((t - 71) / 2) + sm((t - 113) / 2) - sm((t - 129) / 2)) +
-    0.18 * (sm((t - 154) / 3) - sm((t - 164) / 2));
-  c.translate(532, 805);
-  c.scale(1 + zoom, 1 + zoom);
-  c.translate(-532, -805);
   c.drawImage(bg, 0, 0);
-  for (let i = 0; i < 6; i++) {
-    let x = 1120 - ((t * (24 + i) + i * 36 + 190) % 1250),
-      y = 308 + i * 13 + 32 * sin(t * 0.4 + i * 4);
-    at(x, y, -0.08, 0.7 + 0.1 * i);
-    let l = -5 + 6 * sin(4 * t + i);
-    path(
-      'M-16 ' + l + 'Q-5 ' + (l - 1) + ' 0 0Q5 ' + (l - 3) + ' 16 ' + (l - 3) + 'Q6 0 0 5Z',
-      shade,
-    );
-    end();
-  }
-  at(6 * sin(1.7 * t), -3 * pulse);
+  at(4 * sin(phase), 2 * sin(2 * phase));
   if (setup.hand === 'Left-handed') {
     c.translate(W, 0);
     c.scale(-1, 1);
   }
-  torso(t, pulse);
-  play(t, k, n, u, pulse);
+  torso(phase, pulse, motion.shoulder);
+  play(motion);
   end();
-  glow(723, 394, 263, '#ff994332');
-  for (let i = 0; i < 36; i++) {
-    let x = (i * 717 + t * 13) % 1090,
-      y = 1002 - ((i * 251 + t * (19 + (i % 13))) % 1005);
-    c.globalAlpha = 0.5 + 0.4 * cos(t * 2 + i);
-    if (i % 5 == 1) star(x, y, 7, cream);
-    else dot(x, y, 1.5 + (i % 3), sun);
-  }
-  c.globalAlpha = 1;
-  end();
+  glow(462, 92, 306, '#ffb95925');
   rect(0, 0, 1080, 233, grad(0, 222, '#20153360', '#20153300'));
   rect(0, 800, W, 232, grad(800, 1020, '#16122500', '#16122539', '#161225'));
   c.drawImage(grain, 0, 0);
   end();
 }
-let toneY = 0;
 function redrawInstrument() {
   guitar = layer(1060, 580, () => {
     c.translate(225, 215);

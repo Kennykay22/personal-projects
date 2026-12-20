@@ -8,6 +8,8 @@ A friend had just picked up an electric guitar and couldn't find a tutorial for 
 
 ## Try a passage
 
+Choose **Find song → Am → C** for a four-beat chord exercise. Set **Loop** to **Full song** to repeat. Tap any TAB column to pause at its start and check the fingering. Press **Play** to resume from that point. The exercise includes its own synthesized audio.
+
 1. Open [Soup](https://fretflow-studio.longalbum.chatgpt.site/?song=soup) and choose **Electric** and **Beginner** to start at half speed.
 2. Set **Loop** to **Current section**. Tap the section name on the artwork and choose **Chorus 1**.
 3. Press **Start lesson**. Follow the highlighted column and brush the three thinnest strings from G to high e. Each number is a fret.
@@ -31,7 +33,7 @@ Use Node.js 22 or newer. From this folder, run `npm start` and open [localhost:4
 
 Run `npm test` from this folder to check cue order, section boundaries, guitar fingerings, bass positions and playback lookup across the three lessons.
 
-The demo recordings and covers load from the live studio and require internet access. To use your own authorized local copies, set `mediaBase` in [music.js](dist/music.js) to `'assets/'`. Place the corresponding files in `dist/assets/` using the names below. The arrangements rely on the same recording and starting offset.
+The demo recordings and covers load from the live studio and require internet access. To use your own authorized local copies, place the corresponding files in `dist/assets/` using the names below. The arrangements rely on the same recording and starting offset.
 
 | Lesson | Audio | Cover |
 | --- | --- | --- |
