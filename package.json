@@ -5,7 +5,8 @@
   "description": "Personal projects organized into AI-assisted and non-AI categories.",
   "scripts": {
     "start": "npm --prefix ai-projects/orbit start",
-    "test": "npm --prefix ai-projects/orbit test"
+    "fretflow": "npm --prefix ai-projects/fretflow start",
+    "test": "npm --prefix ai-projects/orbit test && npm --prefix ai-projects/fretflow test"
   },
   "engines": {
     "node": ">=22"

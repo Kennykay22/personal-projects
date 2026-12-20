@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>FretFlow — Guitar lesson studio</title>
+    <meta
+      name="description"
+      content="Set up your guitar, choose a track and practice with animated guitar tablature."
+    />
+    <link rel="icon" href="assets/mark.svg" />
+    <link rel="stylesheet" href="studio.css" />
+  </head>
+  <body>
+    <header>
+      <div class="top">
+        <a class="logo" href="#studio"><img src="assets/mark.svg" width="39" alt="" />FretFlow</a>
+        <nav>
+          <a href="#studio" id="studioLink"><i data-icon="sliders"></i>Studio</a
+          ><a href="#library" id="libraryLink"><i data-icon="library"></i>My library</a>
+        </nav>
+        <div class="tools">
+          <button id="info" aria-label="How it works">
+            <i data-icon="help"></i><span>How it works</span></button
+          ><button id="account" title="Preferences" aria-label="Preferences">
+            <canvas width="112" height="112" id="avatar"></canvas>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main id="studio">
+      <section class="setup">
+        <h1>
+          Build your lesson<svg viewBox="0 0 42 46" aria-hidden="true">
+            <path d="M5 22 9 2l6 1-7 20zm8 4L30 6l5 5-20 18zm6 9 21-6 1 7-22 2z" />
+          </svg>
+        </h1>
+        <section class="song">
+          <div class="label">
+            <h2>Song</h2>
+            <div class="songActions">
+              <button id="findSong"><i data-icon="search"></i>Find song</button
+              ><button class="textAction" id="upload">
+                <i data-icon="upload"></i>Upload audio
+              </button>
+            </div>
+          </div>
+          <input type="file" id="file" accept="audio/*,.mp3,.m4a,.flac,.wav,.ogg" hidden />
+          <div class="songBox">
+            <div id="playlist" role="group" aria-label="Playable songs"></div>
+            <button id="pick" aria-label="Change song">
+              <span id="art"></span
+              ><span class="songText"><strong id="track"></strong><small id="artist"></small></span
+              ><i data-icon="search"></i>
+            </button>
+            <div id="editor" hidden>
+              <i data-icon="search"></i
+              ><input
+                id="query"
+                type="text"
+                autocomplete="off"
+                placeholder="Enter a song title or paste a link"
+                aria-label="Song title or link"
+              /><button class="mini" id="cancel" aria-label="Cancel"><i data-icon="x"></i></button>
+            </div>
+            <div class="options" id="results" hidden></div>
+          </div>
+        </section>
+        <section>
+          <h2>Guitar type</h2>
+          <div id="guitars" class="choices" role="group" aria-label="Guitar type"></div>
+        </section>
+        <section>
+          <h2>Skill level</h2>
+          <div id="levels" class="choices" role="group" aria-label="Skill level"></div>
+        </section>
+        <section>
+          <div class="label">
+            <h2>Practice settings</h2>
+            <button id="reset"><i data-icon="reset"></i>Reset</button>
+          </div>
+          <div id="settings"></div>
+        </section>
+      </section>
+      <aside>
+        <div id="player">
+          <div class="screen">
+            <canvas
+              id="scene"
+              width="1080"
+              height="992"
+              role="img"
+              aria-label="Animated guitarist on a rooftop at sunset"
+            ></canvas>
+            <label class="badge"
+              ><i data-icon="wave"></i><span id="previewType">Intro</span><i data-icon="down"></i
+              ><select id="chapter" aria-label="Jump to song section"></select
+            ></label>
+            <button id="expand" class="glass" aria-label="Expand preview">
+              <i data-icon="expand"></i>
+            </button>
+            <div class="credit">
+              <div>
+                <h3 id="now"></h3>
+                <span id="by"></span>
+              </div>
+              <button id="play" aria-label="Play preview"></button>
+            </div>
+          </div>
+          <div class="transport">
+            <span id="elapsed">0:00</span>
+            <div class="wave">
+              <canvas id="wave" width="700" height="80"></canvas
+              ><input
+                id="scrub"
+                type="range"
+                min="0"
+                max="212"
+                value="0"
+                step=".01"
+                aria-label="Playback position"
+              />
+            </div>
+            <span id="total">3:32</span>
+          </div>
+          <div class="tab">
+            <canvas
+              id="tab"
+              width="1024"
+              height="280"
+              role="img"
+              aria-label="Live guitar tablature"
+            ></canvas>
+            <div id="empty" hidden></div>
+          </div>
+          <div id="more" hidden>
+            <button id="back" aria-label="Previous strum"><i data-icon="back"></i></button
+            ><button id="slow"></button><button id="loopButton"></button
+            ><button id="forward" aria-label="Next strum"><i data-icon="forward"></i></button>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="start" class="primary">
+            <i data-icon="spark"></i><span>Start lesson</span></button
+          ><button id="save" aria-label="Save to library" title="Save to library">
+            <i data-icon="bookmark"></i>
+          </button>
+        </div>
+        <div id="status"></div>
+      </aside>
+    </main>
+    <main id="library" hidden>
+      <div class="label">
+        <h1>My library</h1>
+        <a href="#studio" class="primary"><i data-icon="plus"></i>New setup</a>
+      </div>
+      <p>Saved on this device</p>
+      <div id="list"></div>
+    </main>
+    <dialog id="modal">
+      <div class="label">
+        <h2 id="modalTitle"></h2>
+        <button class="mini" id="close" aria-label="Close dialog"><i data-icon="x"></i></button>
+      </div>
+      <div id="body"></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <audio id="sound" preload="metadata"></audio>
+    <script src="wave.js"></script>
+    <script src="drawing.js"></script>
+    <script src="music.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

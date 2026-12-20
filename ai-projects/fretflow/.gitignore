@@ -1,0 +1,3 @@
+# Optional local demo recordings and covers
+dist/assets/*.m4a
+dist/assets/*.jpg

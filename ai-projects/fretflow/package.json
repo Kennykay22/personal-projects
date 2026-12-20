@@ -1,0 +1,13 @@
+{
+  "name": "fretflow",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Guitar and bass practice with animated, synchronized tablature.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
